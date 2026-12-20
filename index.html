@@ -247,11 +247,11 @@
         </div>
       </fieldset>
 
-      <button id="customizeMenuDescBtn">Customize Menu Description</button>
+      <button id="customizeMenuDescBtn">Customize Menu Header Text</button>
       <div id="customMenuDescContainer" class="hidden" style="margin-top:10px;">
-        <label for="customMenuDescInput">Enter Custom Menu Description:</label>
+        <label for="customMenuDescInput">Edit the menu header text (add, change or remove any lines):</label>
         <textarea id="customMenuDescInput" rows="3" placeholder="e.g. Valentine's Day Menu: A romantic selection of dishes to celebrate love." style="width:100%;"></textarea>
-        <button id="saveCustomDescBtn" style="margin-top:5px;">Save Description</button>
+        <button id="saveCustomDescBtn" style="margin-top:5px;">Save Header Text</button>
       </div>
 
       <button id="customizeMainsNoteBtn" style="margin-top:10px;">Customize Mains Accompaniments</button>
@@ -428,8 +428,23 @@
       }
 
       // ===== Page 1 =====
+      function getDefaultMenuHeaderText(type) {
+        switch (type) {
+          case '3course':
+            return `Table d’hôte\n3 courses - US $30\n2 courses (starter/main or main/dessert) - US $25\n$3 supplemental charge for tempura prawns.\n$5 supplemental charge for salmon dishes.`;
+          case 'buffet': return 'Buffet - USD$30';
+          case 'kiddie': return "Kiddies' buffet - USD$15";
+          case 'scratch': return 'Temporary Menu';
+          default: return '';
+        }
+      }
+
       menuType.addEventListener('change', () => {
         const type = menuType.value;
+        // Load a fresh, temporary default header whenever a menu type is selected.
+        customMenuDescription = getDefaultMenuHeaderText(type);
+        customMenuDescInput.value = customMenuDescription;
+        customMenuDescContainer.classList.add('hidden');
         customDishCourse.classList.toggle('hidden', type === 'scratch');
         document.getElementById('scratchCourseName').classList.toggle('hidden', type !== 'scratch');
         courseCounts.innerHTML = '';
@@ -567,10 +582,14 @@
         customMenuDescContainer.classList.toggle('hidden');
       });
 
+      // Keep the temporary header in sync while the user edits it. An empty field removes it.
+      customMenuDescInput.addEventListener('input', () => {
+        customMenuDescription = customMenuDescInput.value;
+      });
+
       saveCustomDescBtn.addEventListener('click', () => {
-        customMenuDescription = customMenuDescInput.value.trim();
+        customMenuDescription = customMenuDescInput.value;
         customMenuDescContainer.classList.add('hidden');
-        alert("Custom menu description saved!");
       });
 
       customizeMainsNoteBtn.addEventListener('click', () => {
@@ -946,25 +965,8 @@
 
       // FIX: template string + switch
       function getMenuInfoText() {
-        if (customMenuDescription && customMenuDescription !== "") {
-          return customMenuDescription;
-        }
-        switch (menuType.value) {
-          case '3course':
-            return `Table d’hôte
-3 courses - US $30
-2 courses (starter/main or main/dessert) - US $25
-$3 supplemental charge for tempura prawns.
-$5 supplemental charge for salmon dishes.`;
-          case 'buffet':
-            return `Buffet - USD$30`;
-          case 'kiddie':
-            return `Kiddies' buffet - USD$15`;
-          case 'scratch':
-            return customMenuDescription || 'Temporary Menu';
-          default:
-            return '';
-        }
+        // This text is temporary for the current menu and may intentionally be blank.
+        return customMenuDescription;
       }
 
       function loadImageAsBase64(url, callback) {
