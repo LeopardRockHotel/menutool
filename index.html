@@ -254,6 +254,12 @@
         <button id="saveCustomDescBtn" style="margin-top:5px;">Save Description</button>
       </div>
 
+      <button id="customizeMainsNoteBtn" style="margin-top:10px;">Customize Mains Accompaniments</button>
+      <div id="customMainsNoteContainer" class="hidden" style="margin-top:10px;">
+        <label for="customMainsNoteInput">Text to appear underneath the mains (leave blank to remove it):</label>
+        <textarea id="customMainsNoteInput" rows="3" style="width:100%;">Mains are served with the starch of your choice (fries, mashed potatoes, rice, or sadza) and vegetables or garden salad</textarea>
+      </div>
+
       <fieldset id="dishCounts" class="menu-section hidden">
         <legend>Enter Dish Counts:</legend>
         <div id="courseCounts"></div>
@@ -373,11 +379,15 @@
       const customMenuDescContainer = document.getElementById('customMenuDescContainer');
       const saveCustomDescBtn = document.getElementById('saveCustomDescBtn');
       const customMenuDescInput = document.getElementById('customMenuDescInput');
+      const customizeMainsNoteBtn = document.getElementById('customizeMainsNoteBtn');
+      const customMainsNoteContainer = document.getElementById('customMainsNoteContainer');
+      const customMainsNoteInput = document.getElementById('customMainsNoteInput');
 
       let selectedDishes = { starters: [], mains: [], desserts: [], buffet: [], kiddie: [] };
       let customDishes = [];
       let dishesByType = {};
       let customMenuDescription = "";
+      let mainsNote = customMainsNoteInput.value.trim();
       let courseLabels = { starters: "Starters", mains: "Mains", desserts: "Desserts", buffet: "Buffet Dishes", kiddie: "Kiddie Dishes" };
       let scratchCourses = [];
 
@@ -561,6 +571,14 @@
         customMenuDescription = customMenuDescInput.value.trim();
         customMenuDescContainer.classList.add('hidden');
         alert("Custom menu description saved!");
+      });
+
+      customizeMainsNoteBtn.addEventListener('click', () => {
+        customMainsNoteContainer.classList.toggle('hidden');
+        if (!customMainsNoteContainer.classList.contains('hidden')) customMainsNoteInput.focus();
+      });
+      customMainsNoteInput.addEventListener('input', () => {
+        mainsNote = customMainsNoteInput.value.trim();
       });
 
       // ===== Page 2 =====
@@ -781,6 +799,9 @@
         courseSelectionArea.innerHTML = '';
         customMenuDescription = "";
         customMenuDescInput.value = "";
+        mainsNote = "Mains are served with the starch of your choice (fries, mashed potatoes, rice, or sadza) and vegetables or garden salad";
+        customMainsNoteInput.value = mainsNote;
+        customMainsNoteContainer.classList.add('hidden');
       });
 
       function addEditableDishToPreview(dish) {
@@ -1040,14 +1061,11 @@ $5 supplemental charge for salmon dishes.`;
                 yPos += 7;
               });
 
-              if (courseType === 'mains') {
-                // FIX: jsPDF style
+              const isMainsCourse = ['mains', 'main'].includes(String(courseType).trim().toLowerCase());
+              if (isMainsCourse && mainsNote) {
                 doc.setFont('Times', 'bolditalic');
                 doc.setFontSize(11);
-                const mainsNoteText =
-`*Mains are served with the starch of your choice (fries, mashed
-potatoes, rice, or sadza) and vegetables or garden salad*`;
-                const splitNote = doc.splitTextToSize(mainsNoteText, 180);
+                const splitNote = doc.splitTextToSize(`*${mainsNote}*`, 180);
                 doc.text(splitNote, doc.internal.pageSize.getWidth() / 2, yPos, { align: 'center' });
                 yPos += splitNote.length * 6;
                 yPos += 3;
