@@ -298,6 +298,8 @@
         <input type="text" id="customDishDescription" placeholder="Enter dish description">
 
         <button id="addCustomDish" disabled>Add Custom Dish</button>
+        <p id="customDishStatus" class="hidden" role="status" aria-live="polite" style="margin-top:12px;color:#176b2c;font-weight:600;"></p>
+        <div id="scratchDishProgress" class="hidden" style="margin-top:16px;"></div>
       </fieldset>
       <div class="navigation">
         <button id="backToPage2">Back</button>
@@ -426,7 +428,12 @@
           dishCounts.classList.remove('hidden');
 
           if (type === 'scratch') {
-            courseCounts.innerHTML = '<p>Build a temporary menu with your own course names and dishes on the next screen. No saved dish library will be used.</p>';
+            courseCounts.innerHTML = `
+              <p>Set the number of courses and dishes for your temporary menu.</p>
+              <label for="numScratchCourses">Number of Courses:</label>
+              <input type="number" id="numScratchCourses" min="1" max="20" step="1" placeholder="Enter number of courses">
+              <div id="scratchCourseCounts"></div>
+            `;
           } else if (type === '3course') {
             courseCounts.innerHTML = `
               <label for="numStarters">Number of Starters:</label>
@@ -456,12 +463,37 @@
         }
       });
 
+      courseCounts.addEventListener('input', (event) => {
+        if (event.target.id === 'numScratchCourses') {
+          const count = Math.max(0, Math.min(20, parseInt(event.target.value) || 0));
+          const holder = document.getElementById('scratchCourseCounts');
+          if (!holder) return;
+          const previous = Array.from(holder.querySelectorAll('.scratch-course-count')).map(row => ({
+            name: row.querySelector('.scratch-course-name').value,
+            dishes: row.querySelector('.scratch-course-dishes').value
+          }));
+          holder.innerHTML = '';
+          for (let i = 0; i < count; i++) {
+            const saved = previous[i] || {};
+            const row = document.createElement('div');
+            row.className = 'scratch-course-count';
+            row.innerHTML = `<label>Course ${i + 1} name:</label><input class="scratch-course-name" type="text" placeholder="e.g. Starters" value="${String(saved.name || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"><label>Number of dishes in this course:</label><input class="scratch-course-dishes" type="number" min="1" step="1" placeholder="Enter dish count" value="${saved.dishes || ''}">`;
+            holder.appendChild(row);
+          }
+          validatePage1Inputs();
+        } else if (event.target.classList.contains('scratch-course-name') || event.target.classList.contains('scratch-course-dishes')) {
+          validatePage1Inputs();
+        }
+      });
+
       function validatePage1Inputs() {
         const type = menuType.value;
         let isValid = false;
 
         if (type === 'scratch') {
-          isValid = true;
+          const count = parseInt(document.getElementById('numScratchCourses')?.value) || 0;
+          const rows = Array.from(document.querySelectorAll('.scratch-course-count'));
+          isValid = count > 0 && rows.length === count && rows.every(row => row.querySelector('.scratch-course-name').value.trim() && (parseInt(row.querySelector('.scratch-course-dishes').value) || 0) > 0);
         } else if (type === '3course') {
           const numStarters = parseInt(document.getElementById('numStarters')?.value) || 0;
           const numMains = parseInt(document.getElementById('numMains')?.value) || 0;
@@ -500,7 +532,19 @@
       });
 
       toPage2Button.addEventListener('click', () => {
-        if (menuType.value === 'scratch') { showPage('page3'); return; }
+        if (menuType.value === 'scratch') {
+          scratchCourses = Array.from(document.querySelectorAll('.scratch-course-count')).map((row, index) => ({
+            name: row.querySelector('.scratch-course-name').value.trim(),
+            count: parseInt(row.querySelector('.scratch-course-dishes').value) || 0,
+            added: 0
+          }));
+          const scratchCourseInput = document.getElementById('scratchCourseName');
+          scratchCourseInput.value = scratchCourses[0]?.name || '';
+          renderScratchDishProgress();
+          validateCustomDish();
+          showPage('page3');
+          return;
+        }
         showPage('page2');
         populateCourseSelection();
         if (randomMenuFlag) {
@@ -662,14 +706,30 @@
 
       backToPage2Button.addEventListener('click', () => showPage('page2'));
 
+      const customDishStatus = document.getElementById('customDishStatus');
+      const scratchDishProgress = document.getElementById('scratchDishProgress');
+      function renderScratchDishProgress() {
+        if (menuType.value !== 'scratch') { scratchDishProgress.classList.add('hidden'); return; }
+        scratchDishProgress.classList.remove('hidden');
+        scratchDishProgress.innerHTML = '<strong>Dish progress</strong>' + scratchCourses.map(c => {
+          const done = customDishes.filter(d => d.course === c.name).length;
+          return `<p style="margin:6px 0;">${c.name}: ${done} of ${c.count} dishes added</p>`;
+        }).join('');
+        const allDone = scratchCourses.length && scratchCourses.every(c => customDishes.filter(d => d.course === c.name).length >= c.count);
+        toPage4Button.textContent = allDone ? 'Next — all dishes added' : 'Next';
+      }
+      function hideCustomDishStatus() { customDishStatus.classList.add('hidden'); }
       function validateCustomDish() {
         const course = menuType.value === 'scratch' ? document.getElementById('scratchCourseName').value.trim() : customDishCourse.value;
         const name = customDishName.value.trim();
         const description = customDishDescription.value.trim();
-        addCustomDishButton.disabled = !(course && name && description);
+        const scratchCourse = scratchCourses.find(c => c.name === course);
+        const courseHasRoom = menuType.value !== 'scratch' || (scratchCourse && customDishes.filter(d => d.course === course).length < scratchCourse.count);
+        addCustomDishButton.disabled = !(course && name && description && courseHasRoom);
       }
       [customDishCourse, document.getElementById('scratchCourseName'), customDishName, customDishDescription].forEach(inp => {
-        inp.addEventListener('input', validateCustomDish);
+        inp.addEventListener('input', () => { hideCustomDishStatus(); validateCustomDish(); });
+        inp.addEventListener('change', () => { hideCustomDishStatus(); validateCustomDish(); });
       });
 
       addCustomDishButton.addEventListener('click', () => {
@@ -677,12 +737,26 @@
         const name = customDishName.value.trim();
         const description = customDishDescription.value.trim();
         if (course && name && description) {
+          const scratchCourse = scratchCourses.find(c => c.name === course);
+          if (menuType.value === 'scratch' && (!scratchCourse || customDishes.filter(d => d.course === course).length >= scratchCourse.count)) return;
           customDishes.push({ course, name, description });
-          alert(`Custom dish added: ${name} (${course})`);
           customDishName.value = '';
           customDishDescription.value = '';
-          addCustomDishButton.disabled = true;
-          if (menuType.value !== 'scratch') customCourseChoices.setChoiceByValue('');
+          if (menuType.value === 'scratch') {
+            const added = customDishes.filter(d => d.course === course).length;
+            const nextCourse = scratchCourses.find(c => customDishes.filter(d => d.course === c.name).length < c.count);
+            document.getElementById('scratchCourseName').value = nextCourse ? nextCourse.name : '';
+            customDishStatus.textContent = added >= scratchCourse.count
+              ? `All ${scratchCourse.count} dishes for ${course} have been added. Select the next course.`
+              : `“${name}” added successfully. Add dish ${added + 1} of ${scratchCourse.count} for ${course}.`;
+          } else {
+            customCourseChoices.setChoiceByValue('');
+            customDishStatus.textContent = `“${name}” added successfully. Add another custom dish or continue.`;
+          }
+          customDishStatus.classList.remove('hidden');
+          renderScratchDishProgress();
+          validateCustomDish();
+          customDishName.focus();
         }
       });
 
@@ -695,6 +769,9 @@
       backToBeginningButton.addEventListener('click', () => {
         selectedDishes = { starters: [], mains: [], desserts: [], buffet: [], kiddie: [] };
         customDishes = [];
+        scratchCourses = [];
+        customDishStatus.classList.add('hidden');
+        scratchDishProgress.classList.add('hidden');
         courseLabels = { starters: 'Starters', mains: 'Mains', desserts: 'Desserts', buffet: 'Buffet Dishes', kiddie: 'Kiddie Dishes' };
         showPage('page1');
         courseCounts.innerHTML = '';
@@ -726,6 +803,7 @@
           case '3course': menuTypeText = '3-Course Menu'; break;
           case 'buffet': menuTypeText = 'Buffet - USD$30'; break;
           case 'kiddie': menuTypeText = "Kiddies' buffet - USD$15"; break;
+          case 'scratch': menuTypeText = 'Temporary Menu'; break;
           default: menuTypeText = 'No menu type selected'; break;
         }
         const menuTypeLine = document.createElement('p');
