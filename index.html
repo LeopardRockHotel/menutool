@@ -240,6 +240,7 @@
             <option value="3course">3-Course Menu</option>
             <option value="buffet">Buffet - USD$30</option>
             <option value="kiddie">Kiddies' buffet - USD$15</option>
+            <option value="scratch">Temporary menu (start from scratch)</option>
           </select>
           <button id="refreshBtn">Refresh</button>
           <button id="viewAllDishesBtn">View All Dishes</button>
@@ -280,6 +281,7 @@
       <fieldset id="customDishContainer" class="menu-section">
         <legend>Custom Dish</legend>
         <label for="customDishCourse">Select Course:</label>
+        <input type="text" id="scratchCourseName" class="hidden" placeholder="Enter a course name (e.g. Canapés)">
         <select id="customDishCourse" class="searchable-select">
           <option value="">--Select Course--</option>
           <option value="starters">Starter</option>
@@ -374,6 +376,8 @@
       let customDishes = [];
       let dishesByType = {};
       let customMenuDescription = "";
+      let courseLabels = { starters: "Starters", mains: "Mains", desserts: "Desserts", buffet: "Buffet Dishes", kiddie: "Kiddie Dishes" };
+      let scratchCourses = [];
 
       let courseChoiceInstances = {};
       let customCourseChoices;
@@ -414,12 +418,16 @@
       // ===== Page 1 =====
       menuType.addEventListener('change', () => {
         const type = menuType.value;
+        customDishCourse.classList.toggle('hidden', type === 'scratch');
+        document.getElementById('scratchCourseName').classList.toggle('hidden', type !== 'scratch');
         courseCounts.innerHTML = '';
 
         if (type) {
           dishCounts.classList.remove('hidden');
 
-          if (type === '3course') {
+          if (type === 'scratch') {
+            courseCounts.innerHTML = '<p>Build a temporary menu with your own course names and dishes on the next screen. No saved dish library will be used.</p>';
+          } else if (type === '3course') {
             courseCounts.innerHTML = `
               <label for="numStarters">Number of Starters:</label>
               <input type="number" id="numStarters" min="1" placeholder="Enter number of starters">
@@ -452,7 +460,9 @@
         const type = menuType.value;
         let isValid = false;
 
-        if (type === '3course') {
+        if (type === 'scratch') {
+          isValid = true;
+        } else if (type === '3course') {
           const numStarters = parseInt(document.getElementById('numStarters')?.value) || 0;
           const numMains = parseInt(document.getElementById('numMains')?.value) || 0;
           const numDesserts = parseInt(document.getElementById('numDesserts')?.value) || 0;
@@ -466,8 +476,8 @@
       }
 
       randomMenuBtn.addEventListener('click', () => {
-        if (!menuType.value) {
-          alert("Please select a menu type first.");
+        if (!menuType.value || menuType.value === 'scratch') {
+          alert("Random Menu is available only for menus using the saved dish library.");
           return;
         }
         if (menuType.value === '3course') {
@@ -490,6 +500,7 @@
       });
 
       toPage2Button.addEventListener('click', () => {
+        if (menuType.value === 'scratch') { showPage('page3'); return; }
         showPage('page2');
         populateCourseSelection();
         if (randomMenuFlag) {
@@ -652,17 +663,17 @@
       backToPage2Button.addEventListener('click', () => showPage('page2'));
 
       function validateCustomDish() {
-        const course = customDishCourse.value;
+        const course = menuType.value === 'scratch' ? document.getElementById('scratchCourseName').value.trim() : customDishCourse.value;
         const name = customDishName.value.trim();
         const description = customDishDescription.value.trim();
         addCustomDishButton.disabled = !(course && name && description);
       }
-      [customDishCourse, customDishName, customDishDescription].forEach(inp => {
+      [customDishCourse, document.getElementById('scratchCourseName'), customDishName, customDishDescription].forEach(inp => {
         inp.addEventListener('input', validateCustomDish);
       });
 
       addCustomDishButton.addEventListener('click', () => {
-        const course = customDishCourse.value;
+        const course = menuType.value === 'scratch' ? document.getElementById('scratchCourseName').value.trim() : customDishCourse.value;
         const name = customDishName.value.trim();
         const description = customDishDescription.value.trim();
         if (course && name && description) {
@@ -671,7 +682,7 @@
           customDishName.value = '';
           customDishDescription.value = '';
           addCustomDishButton.disabled = true;
-          customCourseChoices.setChoiceByValue('');
+          if (menuType.value !== 'scratch') customCourseChoices.setChoiceByValue('');
         }
       });
 
@@ -684,6 +695,7 @@
       backToBeginningButton.addEventListener('click', () => {
         selectedDishes = { starters: [], mains: [], desserts: [], buffet: [], kiddie: [] };
         customDishes = [];
+        courseLabels = { starters: 'Starters', mains: 'Mains', desserts: 'Desserts', buffet: 'Buffet Dishes', kiddie: 'Kiddie Dishes' };
         showPage('page1');
         courseCounts.innerHTML = '';
         dishCounts.classList.add('hidden');
@@ -693,6 +705,15 @@
         customMenuDescription = "";
         customMenuDescInput.value = "";
       });
+
+      function addEditableDishToPreview(dish) {
+        const row = document.createElement('div'); row.className = 'dish-item';
+        const name = document.createElement('span'); name.textContent = `- ${dish.name}: `; name.className = 'editable'; name.contentEditable = 'true';
+        name.addEventListener('blur', () => { dish.name = name.textContent.replace(/^[-\s]+/, '').replace(/:\s*$/, '').trim() || dish.name; name.textContent = `- ${dish.name}: `; });
+        const desc = document.createElement('span'); desc.textContent = dish.description; desc.className = 'editable'; desc.contentEditable = 'true';
+        desc.addEventListener('blur', () => dish.description = desc.textContent.trim());
+        row.append(name, desc); previewPane.appendChild(row);
+      }
 
       function populatePreview() {
         previewPane.innerHTML = '';
@@ -711,19 +732,36 @@
         menuTypeLine.textContent = menuTypeText;
         previewPane.appendChild(menuTypeLine);
 
+        if (menuType.value === 'scratch') {
+          const grouped = {};
+          customDishes.forEach(d => { (grouped[d.course] ||= []).push(d); });
+          Object.entries(grouped).forEach(([courseName, dishes]) => {
+            const heading = document.createElement('p');
+            heading.textContent = courseName.toUpperCase() + ':';
+            heading.classList.add('editable'); heading.contentEditable = 'true';
+            heading.addEventListener('blur', () => { const next = heading.textContent.replace(/:$/, '').trim(); if (next) dishes.forEach(d => d.course = next); });
+            previewPane.appendChild(heading);
+            dishes.forEach(dish => addEditableDishToPreview(dish));
+          });
+          return;
+        }
+
         if (menuType.value === 'buffet' || menuType.value === 'kiddie') {
           const extraSpaceDiv = document.createElement('div');
           extraSpaceDiv.style.height = '20px';
           previewPane.appendChild(extraSpaceDiv);
         }
 
-        Object.keys(selectedDishes).forEach(courseType => {
+        const pdfCourseKeys = menuType.value === 'scratch' ? [...new Set(customDishes.map(d => d.course))] : Object.keys(selectedDishes);
+          pdfCourseKeys.forEach(courseType => {
           const chosenDishes = selectedDishes[courseType].filter(Boolean);
           const customChosen = customDishes.filter(cd => cd.course === courseType);
 
           if (chosenDishes.length > 0 || customChosen.length > 0) {
             const courseHeading = document.createElement('p');
-            courseHeading.textContent = `${courseType.toUpperCase()}:`;
+            courseHeading.textContent = `${(courseLabels[courseType] || courseType).toUpperCase()}:`;
+            courseHeading.classList.add('editable'); courseHeading.contentEditable = 'true';
+            courseHeading.addEventListener('blur', () => { courseLabels[courseType] = courseHeading.textContent.replace(/:$/, '').trim() || courseLabels[courseType]; });
             previewPane.appendChild(courseHeading);
 
             chosenDishes.forEach((dish) => {
@@ -732,6 +770,8 @@
 
               const dishText = document.createElement('span');
               dishText.textContent = `- ${dish.name}: `;
+              dishText.classList.add('editable'); dishText.contentEditable = 'true';
+              dishText.addEventListener('blur', () => { dish.name = dishText.textContent.replace(/^[-\s]+/, '').replace(/:\s*$/, '').trim() || dish.name; dishText.textContent = `- ${dish.name}: `; });
               dishContainer.appendChild(dishText);
 
               const descriptionSpan = document.createElement('span');
@@ -769,6 +809,8 @@
 
               const dishText = document.createElement('span');
               dishText.textContent = `- ${dish.name}: `;
+              dishText.classList.add('editable'); dishText.contentEditable = 'true';
+              dishText.addEventListener('blur', () => { dish.name = dishText.textContent.replace(/^[-\s]+/, '').replace(/:\s*$/, '').trim() || dish.name; dishText.textContent = `- ${dish.name}: `; });
               dishContainer.appendChild(dishText);
 
               const descriptionSpan = document.createElement('span');
@@ -819,6 +861,8 @@ $5 supplemental charge for salmon dishes.`;
             return `Buffet - USD$30`;
           case 'kiddie':
             return `Kiddies' buffet - USD$15`;
+          case 'scratch':
+            return customMenuDescription || 'Temporary Menu';
           default:
             return '';
         }
@@ -878,18 +922,19 @@ $5 supplemental charge for salmon dishes.`;
             if (menuType.value === 'buffet' || menuType.value === 'kiddie') yPos += 7;
           }
 
-          Object.keys(selectedDishes).forEach(courseType => {
-            const dishes = selectedDishes[courseType].filter(d => d);
+          const pdfCourseKeys = menuType.value === 'scratch' ? [...new Set(customDishes.map(d => d.course))] : Object.keys(selectedDishes);
+          pdfCourseKeys.forEach(courseType => {
+            const dishes = menuType.value === 'scratch' ? [] : (selectedDishes[courseType] || []).filter(d => d);
             const customChosen = customDishes.filter(cd => cd.course === courseType);
 
             if (dishes.length > 0 || customChosen.length > 0) {
               const is3Course = (menuType.value === '3course');
               const isStandardCourse = ['starters', 'mains', 'desserts'].includes(courseType);
 
-              if (is3Course && isStandardCourse) {
+              if (menuType.value === 'scratch' || (is3Course && isStandardCourse)) {
                 doc.setFont('Times', 'bold');
                 doc.setFontSize(12);
-                doc.text(`${courseType.toUpperCase()}`, doc.internal.pageSize.getWidth() / 2, yPos, { align: 'center' });
+                doc.text(`${(courseLabels[courseType] || courseType).toUpperCase()}`, doc.internal.pageSize.getWidth() / 2, yPos, { align: 'center' });
                 yPos += 8;
               }
 
@@ -942,6 +987,7 @@ potatoes, rice, or sadza) and vegetables or garden salad*`;
             case '3course': menuTypeName = '3-Course Menu'; break;
             case 'buffet': menuTypeName = 'Buffet Menu'; break;
             case 'kiddie': menuTypeName = 'Kiddie Menu'; break;
+            case 'scratch': menuTypeName = 'Temporary Menu'; break;
             default: menuTypeName = 'Menu';
           }
 
